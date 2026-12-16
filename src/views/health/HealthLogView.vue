@@ -4,7 +4,9 @@ import { ClipboardCheck, Info, Plus } from 'lucide-vue-next';
 import HouseSelector from '@/components/houses/HouseSelector.vue';
 import HealthCountField from '@/components/health/HealthCountField.vue';
 import HealthCaseList from '@/components/health/HealthCaseList.vue';
-import { flockApi, houseApi, healthCaseApi, healthLogApi } from '@/services/api';
+import TreatmentFields from '@/components/health/TreatmentFields.vue';
+import TreatmentHistory from '@/components/health/TreatmentHistory.vue';
+import { flockApi, houseApi, healthCaseApi, healthLogApi, treatmentLogApi } from '@/services/api';
 import { useAuthStore } from '@/stores/authStore';
 import { useModalStore } from '@/stores/modalStore';
 
@@ -30,7 +32,8 @@ const dateParts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', y
 const flocks = ref([]), houses = ref([]), emptyHouseId = ref(null);
 const selectedId = ref(null);
 const mode = ref('dead');
-const form = reactive({ count: 0, cause: '', treatment: '', remark: '' });
+const form = reactive({ count: 0, cause: '', remark: '' });
+const treatment = ref(null);
 const incident = reactive({ flockId: null, cause: '', count: '', severity: 'MEDIUM', note: '' });
 const loading = ref(false);
 const saving = ref(false);
@@ -41,6 +44,7 @@ const dialog = ref(null);
 const incidentDialog = ref(null);
 const incidentError = ref('');
 const caseList = ref(null);
+const historyList = ref(null);
 let generation = 0;
 
 const selected = computed(() => flocks.value.find((flock) => flock.flockId === selectedId.value));
@@ -57,11 +61,11 @@ const validCount = (value) => Number.isSafeInteger(value) && value >= 0;
 const canReview = computed(() => {
   if (!selected.value || loading.value || saving.value || loadError.value) return false;
   if (isLoss.value) return validCount(form.count) && form.count > 0 && remaining.value >= 0 && Boolean(form.cause.trim());
-  return Boolean(form.treatment.trim()) && selected.value.currentCount > 0;
+  return Boolean(treatment.value?.entry);
 });
 
 function resetForm() {
-  Object.assign(form, { count: 0, cause: '', treatment: '', remark: '' });
+  Object.assign(form, { count: 0, cause: '', remark: '' });
   saveError.value = '';
 }
 
@@ -146,12 +150,20 @@ async function saveIncident() {
 
 function review() {
   if (!canReview.value) return;
+  if (!isLoss.value) {
+    const { flockCode, label, payload } = treatment.value.entry;
+    confirmation.value = {
+      houseName: selected.value.houseName, flockCode, mode: label,
+      payload: { ...payload, remark: form.remark.trim() || null },
+    };
+    dialog.value.showModal();
+    return;
+  }
   const cause = form.cause.trim();
   confirmation.value = {
     houseName: selected.value.houseName,
     mode: activeModeLabel.value,
-    cause: isLoss.value ? cause : null,
-    treatment: form.treatment.trim(),
+    cause,
     payload: {
       flockId: selected.value.flockId,
       recordDate: recordDate(),
@@ -160,7 +172,6 @@ function review() {
       cullCount: mode.value === 'cull' ? form.count : 0,
       deathCause: mode.value === 'dead' ? cause : null,
       cullCause: mode.value === 'cull' ? cause : null,
-      treatmentNote: !isLoss.value ? `${activeModeLabel.value} ${form.treatment.trim()}` : null,
       remark: form.remark.trim() || null,
     },
   };
@@ -173,6 +184,16 @@ async function submitHealthLog(payload) {
   saving.value = true;
   saveError.value = '';
   try {
+    if (payload.productType) {
+      await treatmentLogApi.create(payload);
+      if (version !== generation) return;
+      dialog.value?.close();
+      resetForm();
+      treatment.value?.reset();
+      historyList.value?.refresh(payload.recordDate);
+      modal.openSuccess({ title: 'บันทึกสำเร็จ', message: `บันทึกการให้${confirmation.value.mode}แล้ว` });
+      return;
+    }
     const { data } = await healthLogApi.create(payload);
     if (version !== generation) return;
     const flock = flocks.value.find((item) => item.flockId === payload.flockId);
@@ -188,7 +209,11 @@ async function submitHealthLog(payload) {
   } catch (error) {
     if (version !== generation) return;
     dialog.value?.close();
-    if (error.response?.status === 409) await loadFlocks();
+    if (error.response?.status === 409) {
+      await loadFlocks();
+      if (version !== generation) return;
+      treatment.value?.reload();
+    }
     saveError.value = error.response?.data?.message || 'ยืนยันผลการบันทึกไม่ได้ กรุณาตรวจสอบข้อมูลก่อนส่งอีกครั้ง';
   } finally {
     saving.value = false;
@@ -202,7 +227,7 @@ onBeforeUnmount(() => { generation++; });
 <template>
   <section class="health-page" :aria-busy="loading">
     <header class="page-header">
-      <div><h1>ข้อมูลสุขภาพไก่</h1><p>บันทึกสุขภาพและจำนวนไก่ตายหรือคัดทิ้งประจำวัน</p></div>
+      <div><h1>ข้อมูลสุขภาพไก่</h1><p>บันทึกไก่ตาย คัดทิ้ง และการให้ยา วัคซีน หรือวิตามิน</p></div>
       <span class="date-chip">วันนี้ {{ displayToday }}</span>
     </header>
     <p v-if="loading" role="status">กำลังโหลดข้อมูลฝูงไก่…</p>
@@ -212,10 +237,10 @@ onBeforeUnmount(() => { generation++; });
     <HouseSelector v-if="houses.length" v-model="selectedHouseId" class="house-picker" :houses="houses" :flocks="flocks" :status-ready="!loading && !loadError" :disabled="loading || saving" />
     <p v-if="!loading && !loadError && houses.length && !selected" class="empty-house">โรงเรือนนี้ว่าง ยังไม่มีฝูงที่กำลังเลี้ยง จึงบันทึกสุขภาพไก่ไม่ได้</p>
 
-    <form v-if="selected" class="record-panel" @submit.prevent="review">
+    <form v-if="selectedHouseId" class="record-panel" @submit.prevent="review">
       <div class="record-header">
-        <h2>บันทึกข้อมูล {{ selected.houseName }}</h2>
-        <button type="button" class="primary new-event" :disabled="loading || saving"
+        <h2>{{ selected ? 'บันทึกข้อมูล' : 'ดูประวัติ' }} {{ houses.find(h => h.houseId === selectedHouseId)?.houseName }}</h2>
+        <button v-if="isLoss && selected" type="button" class="primary new-event" :disabled="loading || saving"
           aria-haspopup="dialog" @click="openIncident">
           <Plus :size="18" aria-hidden="true" /> บันทึกเหตุการณ์ใหม่
         </button>
@@ -227,11 +252,11 @@ onBeforeUnmount(() => { generation++; });
           <span>{{ tab.label }}</span>
         </label>
       </fieldset>
+      <template v-if="selected">
       <fieldset class="fields" :disabled="saving">
         <HealthCountField v-if="isLoss" v-model="form.count" :label="activeModeLabel" :max="selected.currentCount" />
-        <label v-else class="field">{{ mode === 'vaccine' ? 'ชื่อวัคซีน' : 'ชื่อยา/เวชภัณฑ์' }}
-          <input v-model="form.treatment" maxlength="1980" required />
-        </label>
+        <TreatmentFields v-else ref="treatment" :key="[auth.effectiveFarmId, selected.houseId, mode].join(':')"
+          :mode="mode" :house-id="selected.houseId" :today="recordDate()" />
         <label v-if="isLoss" class="field">{{ mode === 'dead' ? 'สาเหตุการตาย' : 'เหตุผลที่คัดทิ้ง' }} (จำเป็น)
           <select v-model="form.cause" required aria-required="true">
             <option disabled value="">เลือกสาเหตุ</option>
@@ -245,14 +270,17 @@ onBeforeUnmount(() => { generation++; });
       </fieldset>
       <p v-if="remaining < 0" class="error" role="alert">จำนวน{{ activeModeLabel }}เกินยอดไก่คงเหลือ</p>
       <p v-if="isLoss && form.count > 0 && !form.cause.trim()" class="error" role="alert">กรุณาระบุสาเหตุการตายหรือการคัดทิ้งก่อนบันทึก</p>
-      <div class="balance" aria-live="polite">
+      <div v-if="isLoss" class="balance" aria-live="polite">
         <span>ไก่คงเหลือหลังบันทึก</span><strong>{{ remaining >= 0 ? number.format(remaining) + ' ตัว' : '—' }}</strong>
       </div>
       <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
       <button class="primary submit" type="submit" :disabled="!canReview">ตรวจสอบก่อนบันทึก</button>
+      </template>
     </form>
 
-    <HealthCaseList v-if="auth.isAuthenticated && auth.effectiveFarmId" :key="auth.effectiveFarmId" ref="caseList" :severity-labels="severities"
+    <TreatmentHistory v-if="!isLoss && selectedHouseId && auth.effectiveFarmId" ref="historyList"
+      :key="[auth.effectiveFarmId, selectedHouseId, mode].join(':')" :house-id="selectedHouseId" :mode="mode" :today="recordDate()" />
+    <HealthCaseList v-if="isLoss && auth.isAuthenticated && auth.effectiveFarmId" :key="auth.effectiveFarmId" ref="caseList" :severity-labels="severities"
       @flock-count-changed="loadFlocks()" />
 
     <dialog ref="dialog" class="review daily-review" aria-labelledby="health-review-title" @cancel="saving && $event.preventDefault()">
@@ -266,9 +294,15 @@ onBeforeUnmount(() => { generation++; });
             <div><dt>{{ confirmation.mode }}</dt><dd class="review-number">{{ number.format(confirmation.payload.deadCount + confirmation.payload.cullCount) }} ตัว</dd></div>
             <div><dt>{{ confirmation.payload.deadCount > 0 ? 'สาเหตุการตาย' : 'เหตุผลที่คัดทิ้ง' }}</dt><dd>{{ confirmation.cause }}</dd></div>
           </template>
-          <div v-if="confirmation.treatment"><dt>{{ confirmation.mode }}</dt><dd>{{ confirmation.treatment }}</dd></div>
+          <template v-else>
+            <div><dt>ฝูงไก่</dt><dd>{{ confirmation.flockCode }}</dd></div>
+            <div><dt>วันที่ให้</dt><dd>{{ new Date(confirmation.payload.recordDate + 'T00:00:00').toLocaleDateString('th-TH', { dateStyle: 'medium' }) }}</dd></div>
+            <div><dt>{{ confirmation.mode }}</dt><dd>{{ confirmation.payload.productName }}</dd></div>
+            <div><dt>ปริมาณที่ใช้</dt><dd class="review-number">{{ number.format(confirmation.payload.quantity) }} {{ confirmation.payload.unit }}</dd></div>
+            <div><dt>ผู้บันทึก</dt><dd>{{ auth.user?.username }}</dd></div>
+          </template>
           <div><dt>หมายเหตุ</dt><dd>{{ confirmation.payload.remark || '—' }}</dd></div>
-          <div><dt>ไก่คงเหลือ</dt><dd class="review-number">{{ number.format(confirmation.payload.liveHenCount) }} ตัว</dd></div>
+          <div v-if="confirmation.cause"><dt>ไก่คงเหลือ</dt><dd class="review-number">{{ number.format(confirmation.payload.liveHenCount) }} ตัว</dd></div>
         </dl>
         <p class="review-help"><Info :size="15" aria-hidden="true" /> หากต้องการแก้ไขข้อมูลหลังบันทึก โปรดติดต่อ Farm Admin</p>
         <div class="review-actions">

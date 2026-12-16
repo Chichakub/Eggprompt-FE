@@ -139,6 +139,13 @@ export const eggProductionApi = {
   remove: (id) => api.delete(`api/v1/egg-production/${id}`),
 };
 
+export const treatmentLogApi = {
+  history: (params) => api.get('api/treatment-logs', { params }),
+  flocks: (params) => api.get('api/treatment-logs/flocks', { params }),
+  products: (params) => api.get('api/products', { params }),
+  create: (payload) => api.post('api/treatment-logs', payload),
+};
+
 export const healthLogApi = {
   create: (payload) => api.post('api/health-logs', payload),
   lossHistory: () => api.get('api/health-logs/loss-history'),
