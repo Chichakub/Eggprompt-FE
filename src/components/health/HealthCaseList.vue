@@ -361,7 +361,7 @@ onMounted(() => {
       </dl>
       <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
       <form class="row-actions close-actions" @submit.prevent="closeCase">
-        <button type="button" class="details" autofocus :disabled="saving" @click="closeDialog.close()">ยกเลิก</button>
+        <button type="button" class="details" :disabled="saving" @click="closeDialog.close()">ยกเลิก</button>
         <button type="submit" class="close-case" :disabled="saving || closingCase?.status !== 'RECOVERED'">
           {{ saving ? 'กำลังปิดเคส…' : 'ยืนยันปิดเคส' }}
         </button>
