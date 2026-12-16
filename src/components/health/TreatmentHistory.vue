@@ -1,5 +1,6 @@
 <script setup>
-import ThaiDatePicker from './ThaiDatePicker.vue';
+import BaseButton from '@/components/form/BaseButton.vue';
+import BaseInput from '@/components/form/BaseInput.vue';
 import { ref } from 'vue';
 import { treatmentLogApi } from '@/services/api';
 import { useAuthStore } from '@/stores/authStore';
@@ -54,13 +55,13 @@ load();
   <section class="history" :aria-busy="busy">
     <h2>ประวัติการให้{{ mode === 'vaccine' ? 'วัคซีน' : 'ยาและวิตามิน' }}</h2>
     <div class="filters">
-      <ThaiDatePicker :model-value="from" label="ตั้งแต่วันที่" :max="today" clearable @update:model-value="from = $event; load()" />
-      <ThaiDatePicker :model-value="to" label="ถึงวันที่" :max="today" clearable @update:model-value="to = $event; load()" />
-      <button type="button" @click="clearDates">ทั้งหมด</button>
+      <BaseInput id="history-from" v-model="from" type="date" label="ตั้งแต่วันที่" :max="today" @change="load()" />
+      <BaseInput id="history-to" v-model="to" type="date" label="ถึงวันที่" :max="today" @change="load()" />
+      <BaseButton variant="secondary" @click="clearDates">ทั้งหมด</BaseButton>
     </div>
     <p v-if="from && to && from > to" role="alert">วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด</p>
     <p v-else-if="busy" role="status">กำลังโหลดประวัติ…</p>
-    <p v-else-if="failed" role="alert">โหลดประวัติไม่สำเร็จ <button type="button" @click="load(page)">ลองใหม่</button></p>
+    <p v-else-if="failed" role="alert">โหลดประวัติไม่สำเร็จ <BaseButton variant="secondary" @click="load(page)">ลองใหม่</BaseButton></p>
     <p v-else-if="!rows.length" role="status">{{ from || to ? 'ไม่พบรายการในช่วงวันที่เลือก' : 'ยังไม่มีประวัติในโรงเรือนนี้' }}</p>
     <div v-else class="scroll">
       <table>
@@ -88,9 +89,9 @@ load();
       </table>
     </div>
     <nav v-if="page > 1 || hasNext" aria-label="หน้าประวัติ">
-      <button type="button" :disabled="busy || page === 1" @click="load(page - 1)">ก่อนหน้า</button>
+      <BaseButton variant="secondary" :disabled="busy || page === 1" @click="load(page - 1)">ก่อนหน้า</BaseButton>
       หน้า {{ page }}
-      <button type="button" :disabled="busy || !hasNext" @click="load(page + 1)">ถัดไป</button>
+      <BaseButton variant="secondary" :disabled="busy || !hasNext" @click="load(page + 1)">ถัดไป</BaseButton>
     </nav>
   </section>
 </template>
@@ -99,11 +100,8 @@ load();
 .history { margin-top:1.5rem; border:1px solid #dfd5bf; border-radius:1.25rem; background:#fffcf6; padding:clamp(.9rem,3vw,1.5rem); }
 h2 { font-size:1.2rem; font-weight:700; }
 .filters, nav { display:flex; align-items:end; flex-wrap:wrap; gap:.75rem; margin:1rem 0; }
-label { display:grid; gap:.3rem; font-size:.9rem; }
-button, input { padding:.5rem .75rem; border:1px solid #ded3bc; border-radius:.65rem; background:white; }
-button, span { background:#e5ecd9; color:#405329; }
+span { background:#e5ecd9; color:#405329; }
 button, summary { cursor:pointer; }
-button:disabled { opacity:.45; cursor:default; }
 .scroll { overflow-x:auto; }
 table { width:100%; font-size:.9rem; text-align:left; }
 th, td { padding:.8rem .6rem; border-bottom:1px solid #eee9da; vertical-align:top; }
