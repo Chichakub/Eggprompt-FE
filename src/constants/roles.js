@@ -14,7 +14,7 @@ export function defaultPathFor(role) {
     case FARM_STAFF:
       return '/farmstaff';
     case FINANCE_STAFF:
-      return '/financestaff';
+      return '/finance/records';
     default:
       return '/login';
   }

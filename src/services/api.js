@@ -161,3 +161,15 @@ export const healthCaseApi = {
 export const feedLogApi = {
   create: (payload) => api.post("api/feed-logs", payload),
 };
+
+export const financeApi = {
+  watchNotifications: (since, signal) => api.get("api/finance/notifications/watch", {
+    params: { since }, signal, timeout: 55000,
+  }),
+  notifications: () => api.get("api/finance/notifications"),
+  list: month => api.get("api/finance", { params: { month } }),
+  categories: () => api.get("api/finance/categories"),
+  addCategory: body => api.post("api/finance/categories", body),
+  create: body => api.post("api/finance", body),
+  cancel: (id, body) => api.post("api/finance/" + id + "/cancellation", body),
+};
