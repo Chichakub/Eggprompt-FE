@@ -11,7 +11,7 @@ const labels = { APPROVED:'อนุมัติคำขอยกเลิก�
 const time = new Intl.DateTimeFormat('th-TH',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Bangkok'});
 function view(item) {
   notices.read(item);
-  router.push({ name:'finance-records', query:{ month:item.date.slice(0,7), record:String(item.record_id) } });
+  router.push({ name:'finance-records', query:{ date:item.date, record:String(item.record_id) } });
 }
 </script>
 <template>
@@ -20,7 +20,7 @@ function view(item) {
     <h1><Bell :size="22"/> การแจ้งเตือน</h1>
     <p v-if="notices.error" role="alert">โหลดการแจ้งเตือนไม่สำเร็จ <button @click="notices.refresh()">ลองอีกครั้ง</button></p>
     <p v-else-if="!notices.ready">กำลังโหลด…</p>
-    <p v-else-if="!notices.items.length">ยังไม่มีการแจ้งเตือนเกี่ยวกับคำขอยกเลิก</p>
+    <p v-else-if="!notices.items.length">ยังไม่มีการแจ้งเตือน</p>
     <button class="item" v-for="item in notices.items" :key="item.id" @click="view(item)">
       <span>
         <strong :class="item.status">{{labels[item.status]}}</strong>

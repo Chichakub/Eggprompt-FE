@@ -140,7 +140,7 @@ const routes = [
       }),
 
       page("/users", "users", "จัดการผู้ใช้งาน", [SA, FA], { component: () => import("@/views/users/UserManagementView.vue"), inspectionAware: true }),
-      page("/audit-logs", "audit-logs", "ประวัติการใช้งาน", [SA, FA], { inspectionAware: true }),
+      page("/audit-logs", "audit-logs", "ประวัติการใช้งาน", [SA, FA, FS, FIN], { inspectionAware: true, component: () => import("@/views/AuditLogView.vue") }),
 
       page("/dashboard", "dashboard", "แดชบอร์ด", [SA, FA], {
         farmScoped: true,
@@ -158,7 +158,7 @@ const routes = [
         component: () => import("@/views/farms/HouseEntry.vue"),
         farmScoped: true,
       }),
-      page("/farm/houses/new", "farm-houses-new", "เพิ่มโรงเรือน", [SA, FA], {
+      page("/farm/houses/new", "farm-houses-new", "เพิ่มโรงเรือน", [SA, FA, FS], {
         component: () => import("@/views/houses/AddHouseView.vue"),
         farmScoped: true,
       }), 
@@ -203,7 +203,7 @@ const routes = [
         "/inventory/supplies",
         "inv-supplies",
         "คลังยา อาหาร และวิตามิน",
-        [SA, FA, FS, FIN],
+        [SA, FA, FS],
         { farmScoped: true },
       ),
       page(

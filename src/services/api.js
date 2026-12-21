@@ -173,3 +173,7 @@ export const financeApi = {
   create: body => api.post("api/finance", body),
   cancel: (id, body) => api.post("api/finance/" + id + "/cancellation", body),
 };
+
+export const auditApi = {
+  list: params => api.get("api/v1/audit-logs", { params }),
+};

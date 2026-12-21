@@ -3,6 +3,11 @@ import { computed, onMounted, ref } from 'vue';
 import { ChevronRight, ClipboardCheck, Search, X } from 'lucide-vue-next';
 import { healthCaseApi, healthLogApi } from '@/services/api';
 
+import { useAuthStore } from '@/stores/authStore';
+
+const auth = useAuthStore();
+const canUpdateCase = computed(() => auth.isFarmAdmin || auth.isSuperAdmin);
+
 const statuses = {
   REPORTED: 'บันทึกเหตุการณ์', ASSESSED: 'ประเมินอาการ', ISOLATED: 'แยกกักกัน',
   TREATING: 'กำลังรักษา', FOLLOW_UP: 'รอตรวจติดตาม', RECOVERED: 'พร้อมกลับโรงเรือน',
@@ -272,7 +277,7 @@ onMounted(() => {
             <td><span class="status" :data-status="item.status">{{ statusLabel(item.status) }}</span></td>
             <td><div class="row-actions">
               <button type="button" class="details" @click="openDetail(item.id)">รายละเอียด <ChevronRight :size="15" /></button>
-              <button v-if="tab === 'open'" type="button" class="close-case" aria-haspopup="dialog" :disabled="saving || item.status !== 'RECOVERED'" @click="openCloseDialog(item)">ปิดเคส</button>
+              <button v-if="canUpdateCase && tab === 'open'" type="button" class="close-case" aria-haspopup="dialog" :disabled="saving || item.status !== 'RECOVERED'" @click="openCloseDialog(item)">ปิดเคส</button>
             </div></td>
           </tr>
           <tr v-else>
@@ -320,8 +325,8 @@ onMounted(() => {
             <small>บันทึกโดย {{ entry.recorder }}</small>
           </li>
         </ol>
-        <button v-if="!editing && detail.healthCase.status !== 'CLOSED'" class="save edit-trigger" type="button" @click="startEdit">อัปเดตสถานะ</button>
-        <form v-if="editing && detail.healthCase.status !== 'CLOSED'" class="follow-up" @submit.prevent="addHistory">
+        <button v-if="canUpdateCase && !editing && detail.healthCase.status !== 'CLOSED'" class="save edit-trigger" type="button" @click="startEdit">อัปเดตสถานะ</button>
+        <form v-if="canUpdateCase && editing && detail.healthCase.status !== 'CLOSED'" class="follow-up" @submit.prevent="addHistory">
           <h3>บันทึกการติดตาม</h3>
           <label>สถานะ <select v-model="nextStatus" :disabled="saving">
             <option v-for="status in statusOptions" :key="status" :value="status">{{ statuses[status] }}</option>

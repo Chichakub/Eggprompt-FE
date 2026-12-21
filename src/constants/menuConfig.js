@@ -43,23 +43,25 @@ const SUPER_ADMIN_MENU = [
 
 const FARM_ADMIN_MENU = [
   dashboard,
+  history,
   group('farm', 'จัดการฟาร์ม', 'Warehouse', [FARM_INFO, HOUSES, FLOCKS]),
   operations,
   group('inventory', 'จัดการคลังสินค้า', 'Package', [SUPPLIES, SUPPLIERS]),
   finance,
   users,
-  history,
 ];
 
 const FARM_STAFF_MENU = [
   group('farm', 'จัดการฟาร์ม', 'Warehouse', [HOUSES, FLOCKS]),
   operations,
   group('inventory', 'จัดการคลังสินค้า', 'Package', [SUPPLIES]),
+  history,
 ];
 
 const FINANCE_STAFF_MENU = [
   finance,
-  group('inventory', 'จัดการคลังสินค้า', 'Package', [SUPPLIES, SUPPLIERS]),
+  group('inventory', 'จัดการคลังสินค้า', 'Package', [SUPPLIERS]),
+  history,
 ];
 
 export function getMenu(role, inspecting = false) {

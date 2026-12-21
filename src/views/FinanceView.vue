@@ -11,7 +11,17 @@ import { todayInBangkok, fmtDate, apiMessage } from "@/composables/houseUtils";
 const auth = useAuthStore();
 const route = useRoute();
 const notices = useFinanceNotices();
-const month = ref(/^\d{4}-\d{2}$/.test(route.query.month) ? route.query.month : todayInBangkok().slice(0,7));
+const day = ref(/^\d{4}-\d{2}-\d{2}$/.test(route.query.date) ? route.query.date : todayInBangkok());
+const monthly = ref(!route.query.date && /^\d{4}-\d{2}$/.test(route.query.month));
+const chosenMonth = ref(monthly.value ? route.query.month : day.value.slice(0,7));
+const month = computed(() => monthly.value ? chosenMonth.value : day.value.slice(0,7));
+function togglePeriod() {
+  if (monthly.value) {
+    const today = todayInBangkok();
+    day.value = today.startsWith(chosenMonth.value) ? today : chosenMonth.value + "-01";
+  } else chosenMonth.value = day.value.slice(0,7) || todayInBangkok().slice(0,7);
+  monthly.value = !monthly.value;
+}
 let target = Number(route.query.record);
 const rows = ref([]), categories = ref([]), query = ref("");
 const tab = ref("ALL");
@@ -29,16 +39,17 @@ const modal = ref(), categoryModal = ref(), draft = ref({}), selected = ref(null
 const newName = ref(""), categoryError = ref(""), action = ref(""), reason = ref("");
 const money = n => Number(n).toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const choices = computed(() => categories.value.filter(c => c.kind === draft.value.kind));
+const visibleRows = computed(() => monthly.value ? rows.value : rows.value.filter(r => r.date === day.value));
 const totals = computed(() => {
   const cents = [0,0];
-  for (const row of rows.value) if(row.status !== "APPROVED")
+  for (const row of visibleRows.value) if(row.status !== "APPROVED")
     cents[row.kind === "INCOME" ? 0 : 1] += Math.round(row.amount * 100);
   return [...cents,cents[0]-cents[1]].map(n => money(n/100));
 });
 const pendingCount = computed(() =>
-  rows.value.filter(row => row.status === "PENDING").length
+  visibleRows.value.filter(row => row.status === "PENDING").length
 );
-const filtered = computed(() => rows.value.filter(r =>
+const filtered = computed(() => visibleRows.value.filter(r =>
   (tab.value === "ALL" || tab.value === r.status || (r.status !== "APPROVED" && tab.value === r.kind))
   && [r.name,r.party,r.reference,r.details].join(" ").toLowerCase().includes(query.value.trim().toLowerCase())));
 let revision = 0, liveRequest = 0, liveApplied = false;
@@ -50,7 +61,7 @@ async function load() {
   rows.value = [];
   categories.value = [];
   try {
-    if(!month.value) throw Error();
+    if(!month.value) return;
     const [records,cats] = await Promise.all([api.list(month.value),api.categories()]);
     if(seq === revision) { if (!liveApplied) rows.value = records.data; categories.value = cats.data;
       if (target) {
@@ -103,7 +114,7 @@ function open(row,kind) {
   action.value = reason.value = error.value = notice.value = "";
 
   const today = todayInBangkok();
-  draft.value = {kind,name:"",payment:"CASH",date:today.startsWith(month.value)?today:month.value+"-01"};
+  draft.value = {kind,name:"",payment:"CASH",date:!monthly.value ? day.value : today.startsWith(month.value)?today:month.value+"-01"};
   modal.value.showModal();
 }
 async function addCategory() {
@@ -126,7 +137,7 @@ async function save() {
   try {
     if(selected.value) {
       await api.cancel(selected.value.id,{status:action.value,reason:reason.value.trim()});
-      notice.value = {PENDING:"ส่งคำขอแล้ว",APPROVED:"ยกเลิกรายการแล้ว",REJECTED:"ปฏิเสธคำขอแล้ว"}[action.value];
+      notice.value = {DIRECT:"ยกเลิกรายการแล้ว",DIRECT_PENDING:"ยกเลิกรายการแล้ว",PENDING:"ส่งคำขอแล้ว",APPROVED:"ยกเลิกรายการแล้ว",REJECTED:"ปฏิเสธคำขอแล้ว"}[action.value];
     } else {
       const {kind,name,...body} = d;
       await api.create({...body,category:{kind,name}});
@@ -134,15 +145,23 @@ async function save() {
       query.value=""; tab.value="ALL";
     }
     modal.value.close();
-    if(!selected.value && month.value !== d.date.slice(0,7)) month.value=d.date.slice(0,7);
-    else await load();
+    const previousMonth = month.value;
+    if (!selected.value) {
+      day.value = d.date;
+      chosenMonth.value = d.date.slice(0,7);
+    }
+    if (previousMonth === month.value) await load();
   } catch(e) { error.value=apiMessage(e,"บันทึกไม่สำเร็จ กรุณาตรวจสอบข้อมูล"); }
   finally { busy.value=false; }
 }
 </script>
 <template>
 <section class="ledger">
-  <header><div><h1>รายรับ - รายจ่ายฟาร์ม</h1><input aria-label="เดือนที่แสดง" type="month" v-model="month" :max="todayInBangkok().slice(0,7)" /></div>
+  <header><div><h1>รายรับ - รายจ่ายฟาร์ม</h1><div class="actions">
+      <input v-if="monthly" aria-label="เดือนที่แสดง" type="month" v-model="chosenMonth" :max="todayInBangkok().slice(0,7)" />
+      <input v-else aria-label="วันที่แสดง" type="date" v-model="day" :max="todayInBangkok()" />
+      <button @click="togglePeriod">{{monthly ? 'ดูรายวัน' : 'ดูทั้งเดือน'}}</button>
+    </div></div>
     <div class="actions" v-if="editable"><button v-for="kind in ['INCOME','EXPENSE']" :key="kind" :class="kind" :disabled="loading || busy || !month" @click="open(null,kind)">
       <component :is="kind==='INCOME'?CirclePlus:CircleMinus" :size="17"/>บันทึก{{tabs[kind]}}</button></div>
   </header>
@@ -156,7 +175,7 @@ async function save() {
     <nav><button v-for="(label,key) in tabs" :key="key" :aria-pressed="tab===key" @click="tab=key">{{label}}
       <span v-if="key === 'PENDING' && canReview && pendingCount" class="pending-count" aria-live="polite">{{ pendingCount }}</span>
     </button></nav>
-    <p v-if="loading">กำลังโหลด…</p><p v-else-if="!filtered.length && !error">ไม่พบรายการในเดือนนี้</p>
+    <p v-if="loading">กำลังโหลด…</p><p v-else-if="!filtered.length && !error">{{monthly ? 'ไม่พบรายการในเดือนนี้' : 'ไม่พบรายการในวันที่เลือก'}}</p>
     <button class="row" v-for="r in filtered" :key="r.id" @click="open(r)">
       <small>{{fmtDate(r.date)}}</small><span>{{r.name}}<small>{{r.party || r.reference}}</small></span>
       <b :class="{red:r.kind==='EXPENSE',voided:r.status==='APPROVED'}">{{r.kind==='INCOME'?'+':'−'}}{{money(r.amount)}} ฿</b>
@@ -189,19 +208,24 @@ async function save() {
         <p>อ้างอิง {{selected.reference || '—'}} · {{selected.details}}</p>
         <small>บันทึกโดย {{selected.username}}</small>
       </article>
-      <p v-if="selected.status">{{tabs[selected.status] || 'ปฏิเสธการยกเลิก'}} · {{selected.requester}} ขอเพราะ {{selected.reason}}
+      <p v-if="selected.status==='APPROVED' && !selected.reviewer">ยกเลิกโดย {{selected.requester}} · {{selected.response || selected.reason}}
+        <small>{{selected.reviewed_at}}</small></p>
+      <p v-else-if="selected.status">{{tabs[selected.status] || 'ปฏิเสธการยกเลิก'}} · {{selected.requester}} ขอเพราะ {{selected.reason}}
         <small v-if="selected.reviewer">{{selected.reviewer}} · {{selected.reviewed_at}} {{selected.response}}</small></p>
       <div class="actions" v-if="editable && !action">
-        <button v-if="!selected.status || selected.status==='REJECTED'" class="red" @click="action='PENDING'">ขอยกเลิกรายการ</button>
+        <button v-if="!selected.status || selected.status==='REJECTED'" class="red" @click="action=canReview?'DIRECT':'PENDING'">{{canReview?'ยกเลิกรายการ':'ขอยกเลิกรายการ'}}</button>
+        <button v-if="selected.status==='PENDING' && canReview && selected.requester===auth.user.username" class="red"
+          @click="action='DIRECT_PENDING';reason=selected.reason">ยกเลิกรายการ</button>
         <template v-if="selected.status==='PENDING' && canReview && selected.requester!==auth.user.username">
           <button @click="action='REJECTED'">ปฏิเสธ</button><button class="INCOME" @click="action='APPROVED'">อนุมัติการยกเลิก</button>
         </template>
       </div>
       <form v-if="action" @submit.prevent="save">
+        <p class="wide" v-if="action.startsWith('DIRECT')">เมื่อยืนยัน ยอด{{tabs[selected.kind]}}จะลดลง {{money(selected.amount)}} บาททันที</p>
         <label class="wide">{{action==='APPROVED'?'ยอด'+tabs[selected.kind]+'จะลดลง '+money(selected.amount)+' บาท · หมายเหตุ (ถ้ามี)':'เหตุผล *'}}
           <textarea v-model.trim="reason" maxlength="500" :required="action!=='APPROVED'"/></label>
-        <button type="button" :disabled="busy" @click="action='';reason=''">ยกเลิก</button>
-        <button class="EXPENSE" :disabled="busy || (action!=='APPROVED' && !reason)">{{ {PENDING:'ส่งคำขอ',REJECTED:'ยืนยันปฏิเสธ',APPROVED:'ยืนยันยกเลิกรายการ'}[action] }}</button>
+        <button type="button" :disabled="busy" @click="action='';reason=''">กลับ</button>
+        <button class="EXPENSE" :disabled="busy || (action!=='APPROVED' && !reason)">{{ {DIRECT:'ยืนยันยกเลิกรายการ',DIRECT_PENDING:'ยืนยันยกเลิกรายการ',PENDING:'ส่งคำขอ',REJECTED:'ยืนยันปฏิเสธ',APPROVED:'ยืนยันยกเลิกรายการ'}[action] }}</button>
       </form>
     </template>
     <p role="alert" class="err">{{error}}</p>
