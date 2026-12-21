@@ -132,7 +132,12 @@ export const flockApi = {
   create: (payload) => api.post("api/v1/flocks", payload),
 };
 
+export const historyApi = {
+  list: (type, params, signal) => api.get('api/v1/history/' + type, { params, signal }),
+};
+
 export const eggProductionApi = {
+  day: (id, date, signal) => api.get('api/v1/egg-production/flocks/' + id + '/summary', { signal, params: { from: date, to: date } }),
   list: (params) => api.get('api/v1/egg-production', { params }),
   create: (payload) => api.post('api/v1/egg-production', payload),
   update: (id, payload) => api.put(`api/v1/egg-production/${id}`, payload),

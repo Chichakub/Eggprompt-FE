@@ -1,4 +1,7 @@
 <script setup>
+import RecordHistory from '@/components/RecordHistory.vue';
+import { useRecordHistory } from '@/composables/useRecordHistory';
+import { useAuthStore } from '@/stores/authStore';
 import { computed, onMounted, ref, watch } from "vue";
 import { ClipboardCheck, Info } from "lucide-vue-next";
 import BaseButton from "@/components/form/BaseButton.vue";
@@ -10,6 +13,31 @@ import { apiMessage, fmtNum } from "@/composables/houseUtils";
 import { feedLogApi, flockApi, houseApi } from "@/services/api";
 import { useModalStore } from "@/stores/modalStore";
 
+const auth = useAuthStore();
+const records = useRecordHistory('feed', {
+  getErrorMessage: (err) => err.response?.data?.message || 'โหลดประวัติการให้อาหารไม่สำเร็จ',
+});
+const feedDetail = ref(null);
+const selectedFeed = ref(null);
+function showFeed(row) {
+  selectedFeed.value = row;
+  feedDetail.value.showModal();
+}
+let farmRevision = 0;
+watch(() => auth.effectiveFarmId, (farmId) => {
+  farmRevision++;
+  saving.value = false;
+  formError.value = '';
+  feedDetail.value?.close();
+  selectedFeed.value = null;
+  houses.value = [];
+  flocks.value = [];
+  selectedId.value = null;
+  pending.value = null;
+  if (!farmId) return;
+  loadHouses();
+  loadFlocks();
+}, { flush: 'sync' });
 const modal = useModalStore();
 
 const houses = ref([]);
@@ -49,33 +77,37 @@ const selectedFlock = computed(() =>
 );
 
 async function loadHouses() {
+  const revision = farmRevision;
   loading.value = true;
   loadError.value = "";
 
   try {
     const { data } = await houseApi.list();
+    if (revision !== farmRevision) return;
     houses.value = data;
 
     if (!data.some((house) => house.houseId === selectedId.value)) {
       selectedId.value = data[0]?.houseId ?? null;
     }
   } catch (error) {
-    loadError.value = apiMessage(error, "ไม่สามารถโหลดข้อมูลโรงเรือนได้");
+    if (revision === farmRevision) loadError.value = apiMessage(error, "ไม่สามารถโหลดข้อมูลโรงเรือนได้");
   } finally {
-    loading.value = false;
+    if (revision === farmRevision) loading.value = false;
   }
 }
 
 async function loadFlocks() {
+  const revision = farmRevision;
   flockLoadError.value = "";
   flocksLoaded.value = false;
 
   try {
     const { data } = await flockApi.list();
+    if (revision !== farmRevision) return;
     flocks.value = data;
     flocksLoaded.value = true;
   } catch (error) {
-    flockLoadError.value = apiMessage(error, "ไม่สามารถโหลดข้อมูลฝูงไก่ได้");
+    if (revision === farmRevision) flockLoadError.value = apiMessage(error, "ไม่สามารถโหลดข้อมูลฝูงไก่ได้");
   }
 }
 
@@ -124,10 +156,13 @@ function reviewFeed() {
 async function saveFeed() {
   if (!pending.value || saving.value) return;
 
+  const revision = farmRevision;
   saving.value = true;
 
   try {
     await feedLogApi.create(pending.value.payload);
+    if (revision !== farmRevision) return;
+    records.load();
     pending.value = null;
     clearForm();
 
@@ -136,10 +171,11 @@ async function saveFeed() {
       message: "เพิ่มบันทึกการให้อาหารแล้ว",
     });
   } catch (error) {
+    if (revision !== farmRevision) return;
     pending.value = null;
     formError.value = apiMessage(error, "บันทึกการให้อาหารไม่สำเร็จ");
   } finally {
-    saving.value = false;
+    if (revision === farmRevision) saving.value = false;
   }
 }
 
@@ -224,6 +260,33 @@ onMounted(() => {
       </section>
     </template>
 
+    <section class="mt-6 overflow-hidden rounded-2xl border border-[#e4dfd2] bg-white">
+      <h2 class="px-4 pt-4 text-lg font-semibold">ประวัติการให้อาหาร</h2>
+      <RecordHistory :model="records" :houses="houses" placeholder="ล็อต ฝูง หรือผู้บันทึก" v-slot="{ rows }">
+        <div class="overflow-x-auto">
+          <table class="w-full whitespace-nowrap text-left text-sm">
+            <thead class="bg-[#f3f6ef]"><tr>
+              <th v-for="label in ['วันที่','โรงเรือน / ฝูง','ล็อต','ปริมาณ (กก.)','ผู้บันทึก','จัดการ']" :key="label" class="p-3">{{ label }}</th>
+            </tr></thead>
+            <tbody><tr v-for="row in rows" :key="row.feedLogId" class="border-b border-[#ebece3]">
+              <td class="p-3">{{ row.recordDate }}</td><td class="p-3">{{ row.houseName }} · {{ row.flockCode }}</td>
+              <td class="p-3">{{ row.lotNumber }}</td><td class="p-3">{{ Number(row.weightKg).toFixed(2) }}</td>
+              <td class="p-3">{{ row.recorder || '—' }}</td>
+              <td class="p-3"><button type="button" class="rounded-lg border px-3 py-2" @click="showFeed(row)">รายละเอียด</button></td>
+            </tr></tbody>
+          </table>
+        </div>
+      </RecordHistory>
+      <dialog ref="feedDetail" class="m-auto rounded-2xl p-6 backdrop:bg-black/40" aria-label="รายละเอียดการให้อาหาร">
+        <div v-if="selectedFeed" class="space-y-3">
+          <h3 class="text-lg font-bold">การให้อาหาร FEED-{{ selectedFeed.feedLogId }}</h3>
+          <p>{{ selectedFeed.recordDate }} · {{ selectedFeed.houseName }} · ฝูง {{ selectedFeed.flockCode }}</p>
+          <p>ล็อต {{ selectedFeed.lotNumber }} · {{ Number(selectedFeed.weightKg).toFixed(2) }} กก.</p>
+          <p>บันทึกโดย {{ selectedFeed.recorder || '—' }}</p>
+          <button type="button" class="rounded-lg border px-4 py-2" @click="feedDetail.close()">ปิด</button>
+        </div>
+      </dialog>
+    </section>
     <ConfirmModal
       v-if="pending"
       title="ตรวจสอบก่อนบันทึก"
@@ -247,7 +310,7 @@ onMounted(() => {
       >
         <div class="flex items-center justify-between gap-3 py-3">
           <dt class="shrink-0 text-left text-[#6b675e]">โรงเรือน</dt>
-          <dd class="min-w-0 break-words text-right font-bold text-[#202b21]">
+          <dd class="min-w-0 wrap-break-word text-right font-bold text-[#202b21]">
             {{ pending.houseName }}
           </dd>
         </div>
