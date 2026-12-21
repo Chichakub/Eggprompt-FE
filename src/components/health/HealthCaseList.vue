@@ -1,7 +1,9 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
-import { ChevronRight, ClipboardCheck, Search, X } from 'lucide-vue-next';
-import { healthCaseApi, healthLogApi } from '@/services/api';
+import RecordHistory from '@/components/RecordHistory.vue';
+import { useRecordHistory } from '@/composables/useRecordHistory';
+import { computed, ref } from 'vue';
+import { ChevronRight, ClipboardCheck, X } from 'lucide-vue-next';
+import { healthCaseApi } from '@/services/api';
 
 import { useAuthStore } from '@/stores/authStore';
 
@@ -24,7 +26,7 @@ const legacyStatusOptions = {
 const statusLabel = (status) => status === 'CLOSED' ? 'ปิดเคสแล้ว' : statuses[status];
 const outcomeLabels = { recovered: 'ฟื้นตัว', dead: 'ตาย', culled: 'คัดทิ้ง' };
 const emit = defineEmits(['flock-count-changed']);
-defineProps({ severityLabels: { type: Object, required: true } });
+defineProps({ houses: Array, severityLabels: { type: Object, required: true } });
 const timestamp = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' });
 const year = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Bangkok' });
 const caseCode = (item) => `INC-${year.format(new Date(item.createdAt))}-${item.id.slice(0, 8).toUpperCase()}`;
@@ -35,27 +37,30 @@ const formatLossDate = (item) => {
   return item.recordedAt ? `${day} · บันทึก ${formatDate(item.recordedAt)}` : day;
 };
 const lossLabel = (item) => item.deadCount && item.cullCount ? 'ไก่ตายและคัดทิ้ง' : item.deadCount ? 'ไก่ตาย' : 'ไก่คัดทิ้ง';
-const cases = ref([]);
-const caseCodes = computed(() => new Map(cases.value.map((item) => [item.id.toLowerCase(), caseCode(item)])));
-function lossRemark(remark) {
+const tab = ref('open');
+const caseLoadError = 'โหลดรายการเคสสุขภาพไม่สำเร็จ';
+const records = useRecordHistory('health', {
+  extraFilters: { status: '' },
+  getParams: () => ({ tab: tab.value }),
+  getErrorMessage: (err) => err.response?.data?.message || caseLoadError,
+  getRefreshError: (data, previous) =>
+    data.caseError && !data.items.length && previous.items.length ? caseLoadError : '',
+});
+const lossDialog = ref(null);
+const selectedLoss = ref(null);
+function showLoss(item, reference) {
+  selectedLoss.value = { ...item, reference };
+  lossDialog.value.showModal();
+}
+function lossRemark(remark, reference) {
   const caseId = /^เคส ([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i.exec(remark?.trim() || '')?.[1];
   if (!caseId) return remark;
-  const code = caseCodes.value.get(caseId.toLowerCase());
-  return code ? `เคส ${code}` : `เคสอ้างอิง ${caseId.slice(0, 8).toUpperCase()}`;
+  return reference ? `เคส ${reference}` : `เคสอ้างอิง ${caseId.slice(0, 8).toUpperCase()}`;
 }
-const losses = ref([]);
-const loadingLosses = ref(false);
-const lossError = ref('');
-const loading = ref(false);
-const listError = ref('');
 const actionError = ref('');
-const tab = ref('open');
-const search = ref('');
-const house = ref('');
-const filterStatus = ref('');
 const drawer = ref(null);
 const closeDialog = ref(null);
-const closingCaseId = ref(null);
+const closingCase = ref(null);
 const detail = ref(null);
 const caseId = ref(null);
 const detailLoading = ref(false);
@@ -65,9 +70,8 @@ const nextStatus = ref('');
 const note = ref('');
 const editing = ref(false);
 const outcomes = ref({ recovered: 0, dead: 0, culled: 0 });
-const closingCase = computed(() => cases.value.find((item) => item.id === closingCaseId.value));
-const openCount = computed(() => cases.value.filter((item) => item.status !== 'CLOSED').length);
-const closedCount = computed(() => cases.value.length - openCount.value + losses.value.length);
+const openCount = computed(() => records.data?.openCount ?? '…');
+const closedCount = computed(() => records.data?.closedCount ?? '…');
 const history = computed(() => [...(detail.value?.history || [])].reverse());
 const statusOptions = computed(() => {
   const allowed = detail.value?.allowedStatuses ?? legacyStatusOptions[detail.value?.healthCase.status] ?? [];
@@ -88,50 +92,32 @@ const canSave = computed(() => !saving.value && !detailLoading.value
   && (canRecordRecovery.value || outcomes.value.recovered === 0)
   && Object.values(outcomes.value).every((count) => Number.isSafeInteger(count) && count >= 0)
   && remaining.value >= 0 && (nextStatus.value !== 'RECOVERED' || remaining.value === 0));
-const houses = computed(() => [...new Set([...cases.value, ...losses.value].map((item) => item.houseName))].sort());
-const visibleRows = computed(() => {
-  const query = search.value.trim().toLowerCase();
-  const closed = tab.value === 'closed';
-  const matchingCases = cases.value.filter((item) => (item.status === 'CLOSED') === closed
-    && (!house.value || house.value === item.houseName)
-    && (!filterStatus.value || filterStatus.value === item.status)
-    && `${caseCode(item)} ${item.cause}`.toLowerCase().includes(query))
-    .map((item) => ({ kind: 'case', item, sort: Date.parse(item.createdAt) }));
-  if (!closed) return matchingCases;
-  const matchingLosses = losses.value.filter((item) => (!house.value || house.value === item.houseName)
-    && [item.flockCode, lossLabel(item), item.deathCause, item.cullCause, lossRemark(item.remark)].join(' ').toLowerCase().includes(query))
-    .map((item) => ({ kind: 'loss', item, sort: Date.parse(`${item.recordDate}T23:59:59+07:00`) }));
-  return [...matchingCases, ...matchingLosses].sort((left, right) => right.sort - left.sort);
-});
+function loadLossHistory(showHistory = false) {
+  if (showHistory) return selectTab('closed');
+  return records.refresh();
+}
+function loadCases() { return records.refresh(); }
 
-let lossRequest = 0;
-async function loadLossHistory(showHistory = false) {
-  if (showHistory) selectTab('closed');
-  const request = ++lossRequest;
-  loadingLosses.value = true;
-  lossError.value = '';
-  try {
-    const { data } = await healthLogApi.lossHistory();
-    if (request === lossRequest) losses.value = data;
-  } catch (error) {
-    if (request === lossRequest) {
-      lossError.value = error.response?.data?.message || 'โหลดประวัติไก่ตายและคัดทิ้งไม่สำเร็จ';
-    }
-  } finally {
-    if (request === lossRequest) loadingLosses.value = false;
-  }
+function showNewCase() {
+  tab.value = 'open';
+  return records.clear();
 }
 
-async function loadCases() {
-  loading.value = true;
-  listError.value = '';
-  try {
-    const { data } = await healthCaseApi.list();
-    cases.value = data;
-  } catch (error) {
-    listError.value = error.response?.data?.message || 'โหลดรายการเคสสุขภาพไม่สำเร็จ';
-  } finally {
-    loading.value = false;
+function applyCase(updated) {
+  const page = records.data;
+  const row = page?.items.find(entry => entry.kind === 'case' && entry.item.id === updated.id);
+  if (!row) return;
+  const closed = updated.status === 'CLOSED';
+  if (closed && row.item.status !== 'CLOSED') {
+    if (page.openCount != null) page.openCount--;
+    if (page.closedCount != null) page.closedCount++;
+  }
+  row.item = updated;
+  if (closed !== (tab.value === 'closed') || (records.filters.status && records.filters.status !== updated.status)) {
+    page.items = page.items.filter(entry => entry !== row);
+    page.totalItems--;
+    page.totalPages = Math.ceil(page.totalItems / page.size);
+    page.page = Math.max(1, Math.min(page.page, page.totalPages));
   }
 }
 
@@ -142,7 +128,8 @@ function showDetail(data) {
 
 function selectTab(value) {
   tab.value = value;
-  filterStatus.value = '';
+  records.filters.status = '';
+  return records.load();
 }
 
 function startEdit() {
@@ -186,10 +173,10 @@ async function addHistory() {
     });
     showDetail(data);
     editing.value = false;
-    cases.value = cases.value.map((item) => item.id === caseId.value ? data.healthCase : item);
+    applyCase(data.healthCase);
+    records.refresh();
     if (outcomes.value.dead || outcomes.value.culled) {
       emit('flock-count-changed');
-      loadLossHistory();
     }
   } catch (error) {
     const message = error.response?.data?.message || 'บันทึกการติดตามไม่สำเร็จ';
@@ -202,7 +189,7 @@ async function addHistory() {
 
 function openCloseDialog(item) {
   if (saving.value || item.status !== 'RECOVERED') return;
-  closingCaseId.value = item.id;
+  closingCase.value = item;
   actionError.value = '';
   closeDialog.value.showModal();
 }
@@ -218,21 +205,29 @@ async function closeCase() {
       expectedStatus: 'RECOVERED', expectedHistoryId: latest.history.at(-1).id,
       status: 'CLOSED', note: 'ปิดเคส',
     });
-    cases.value = cases.value.map((entry) => entry.id === item.id ? data.healthCase : entry);
+    applyCase(data.healthCase);
+    records.refresh();
     closeDialog.value?.close();
   } catch (error) {
-    if (error.response?.status === 409) await loadCases();
+    if (error.response?.status === 409) {
+      try {
+        const { data } = await healthCaseApi.detail(item.id);
+        closingCase.value = data.healthCase;
+        applyCase(data.healthCase);
+      } catch {
+        actionError.value = 'ข้อมูลเคสเปลี่ยนไปและโหลดรายละเอียดล่าสุดไม่สำเร็จ กรุณาลองใหม่';
+        return;
+      }
+      records.refresh();
+    }
     actionError.value = error.response?.data?.message || 'ปิดเคสไม่สำเร็จ';
   } finally {
     saving.value = false;
   }
 }
 
-defineExpose({ loadCases, loadLossHistory });
-onMounted(() => {
-  loadCases();
-  loadLossHistory();
-});
+defineExpose({ showNewCase, loadLossHistory });
+
 </script>
 
 <template>
@@ -244,36 +239,33 @@ onMounted(() => {
         <button type="button" :aria-pressed="tab === 'closed'" @click="selectTab('closed')">ปิดแล้ว {{ closedCount }}</button>
       </div>
     </header>
-    <div class="filters">
-      <label class="case-search">
-        <Search :size="17" aria-hidden="true" />
-        <input v-model="search" type="search" aria-label="ค้นหารหัสเคส ฝูง หรือสาเหตุ" placeholder="ค้นหารหัสเคส ฝูง หรือสาเหตุ" />
-      </label>
-        <select v-model="house" aria-label="กรองโรงเรือน">
-          <option value="">ทุกโรงเรือน</option><option v-for="item in houses" :key="item">{{ item }}</option>
-        </select>
-        <select v-if="tab === 'open'" v-model="filterStatus" aria-label="กรองสถานะ">
-          <option value="">ทุกสถานะ</option>
-          <option v-for="(label, status) in statuses" :key="status" :value="status">{{ label }}</option>
-        </select>
-    </div>
+    <p v-if="records.refreshError || records.data?.caseError" class="error" role="alert">
+      {{ records.refreshError || caseLoadError }}
+      <button type="button" @click="loadCases">ลองใหม่</button>
+    </p>
+    <p v-if="tab === 'closed' && records.data?.lossError" class="error" role="alert">
+      โหลดประวัติไก่ตายและคัดทิ้งไม่สำเร็จ
+      <button type="button" @click="loadLossHistory()">ลองใหม่</button>
+    </p>
+    <RecordHistory :model="records" :houses="houses" placeholder="รหัสเคส ฝูง หรือสาเหตุ"
+      :partial="records.data?.caseError || (tab === 'closed' && records.data?.lossError)">
+      <template #extra>
+        <label v-if="tab === 'open'">สถานะ
+          <select v-model="records.filters.status" aria-label="กรองสถานะ">
+            <option value="">ทุกสถานะ</option>
+            <option v-for="(label, status) in statuses" :key="status" :value="status">{{ label }}</option>
+          </select>
+        </label>
+      </template>
+      <template #default="{ rows }">
     <div class="table-scroll">
       <table>
         <thead><tr><th>รายการ / วันที่</th><th>โรงเรือน</th><th>อาการ / สาเหตุ</th><th>{{ tab === 'open' ? 'ยังรักษา' : 'จำนวนไก่' }}</th><th>สถานะ</th><th class="management-heading">การจัดการ</th></tr></thead>
         <tbody>
-          <tr v-if="loading"><td colspan="6"><p role="status">กำลังโหลดเคสสุขภาพ…</p></td></tr>
-          <tr v-else-if="listError"><td colspan="6">
-            <p class="error" role="alert">{{ listError }} <button type="button" @click="loadCases">ลองใหม่</button></p>
-          </td></tr>
-          <tr v-if="tab === 'closed' && loadingLosses"><td colspan="6"><p role="status">กำลังโหลดประวัติไก่ตายและคัดทิ้ง…</p></td></tr>
-          <tr v-if="tab === 'closed' && lossError"><td colspan="6">
-            <p class="error" role="alert">{{ lossError }} <button type="button" @click="loadLossHistory()">ลองใหม่</button></p>
-          </td></tr>
-          <tr v-if="!loading && !listError && !visibleRows.length && !(tab === 'closed' && (loadingLosses || lossError))"><td colspan="6">ไม่พบรายการ</td></tr>
-          <template v-for="{ kind, item } in visibleRows" :key="`${kind}-${item.id}`">
+          <template v-for="{ kind, item, flockCode, reference } in rows" :key="`${kind}-${item.id}`">
           <tr v-if="kind === 'case'">
             <td><strong>{{ caseCode(item) }}</strong><small>{{ formatDate(item.createdAt) }}</small></td>
-            <td>{{ item.houseName }}</td><td>{{ item.cause }}</td><td>{{ tab === 'open' ? `${item.remainingCount} / ${item.affectedCount}` : `${item.affectedCount} ตัว` }}</td>
+            <td>{{ item.houseName }}<small>ฝูง {{ flockCode }}</small></td><td>{{ item.cause }}</td><td>{{ tab === 'open' ? `${item.remainingCount} / ${item.affectedCount}` : `${item.affectedCount} ตัว` }}</td>
             <td><span class="status" :data-status="item.status">{{ statusLabel(item.status) }}</span></td>
             <td><div class="row-actions">
               <button type="button" class="details" @click="openDetail(item.id)">รายละเอียด <ChevronRight :size="15" /></button>
@@ -286,15 +278,27 @@ onMounted(() => {
             <td>
               <p v-if="item.deadCount">ตาย · {{ item.deathCause || 'ไม่ระบุสาเหตุ' }}</p>
               <p v-if="item.cullCount">คัดทิ้ง · {{ item.cullCause || 'ไม่ระบุสาเหตุ' }}</p>
-              <small v-if="item.remark">{{ lossRemark(item.remark) }}</small>
+              <small v-if="item.remark">{{ lossRemark(item.remark, reference) }}</small>
             </td>
             <td><p v-if="item.deadCount">ตาย {{ item.deadCount }} ตัว</p><p v-if="item.cullCount">คัดทิ้ง {{ item.cullCount }} ตัว</p></td>
-            <td><span class="status" data-status="CLOSED">บันทึกแล้ว</span></td><td>—</td>
+            <td><span class="status" data-status="CLOSED">บันทึกแล้ว</span></td><td><button type="button" class="details" @click="showLoss(item, reference)">รายละเอียด</button></td>
           </tr>
           </template>
         </tbody>
       </table>
     </div>
+      </template>
+    </RecordHistory>
+    <dialog ref="lossDialog" class="close-dialog" aria-label="รายละเอียดการสูญเสีย">
+      <template v-if="selectedLoss">
+        <h2>{{ lossLabel(selectedLoss) }}</h2>
+        <p>{{ formatLossDate(selectedLoss) }} · {{ selectedLoss.houseName }} · {{ selectedLoss.flockCode }}</p>
+        <p>ตาย {{ selectedLoss.deadCount }} ตัว · {{ selectedLoss.deathCause || '—' }}</p>
+        <p>คัดทิ้ง {{ selectedLoss.cullCount }} ตัว · {{ selectedLoss.cullCause || '—' }}</p>
+        <p>หมายเหตุ {{ lossRemark(selectedLoss.remark, selectedLoss.reference) || '—' }}</p>
+        <button type="button" class="details" @click="lossDialog.close()">ปิด</button>
+      </template>
+    </dialog>
     <dialog ref="drawer" class="case-drawer" aria-labelledby="case-detail-title" @cancel="saving && $event.preventDefault()">
       <header class="drawer-header">
         <div><h2 id="case-detail-title">{{ detail ? caseCode(detail.healthCase) : 'รายละเอียดเคส' }}</h2>
@@ -381,14 +385,6 @@ onMounted(() => {
 .cases-header { padding: 1rem 1.2rem; }
 h2, h3 { font-weight: 700; }
 .cases-header h2 { font-size: 1.05rem; }
-.filters { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .6rem; padding: 0 1.2rem .8rem; }
-.case-search { display: flex; position: relative; align-items: center; flex: 1 1 14rem; max-width: 19rem; }
-.case-search svg { position: absolute; inset-inline-start: .65rem; color: #676956; pointer-events: none; }
-.case-search input { width: 100%; padding-inline-start: 2rem; }
-@media (max-width: 40rem) {
-  .filters { justify-content: flex-start; }
-  .case-search { flex-basis: 100%; max-width: none; }
-}
 .case-tabs, .row-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
 .case-tabs { margin-inline-start: auto; }
 .management-heading { text-align: right; }

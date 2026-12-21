@@ -182,7 +182,7 @@ async function saveIncident() {
     });
     if (version !== generation) return;
     incidentDialog.value?.close();
-    caseList.value?.loadCases();
+    caseList.value?.showNewCase();
     modal.openSuccess({ title: 'บันทึกสำเร็จ', message: 'เพิ่มเคสสุขภาพแล้ว' });
   } catch (error) {
     if (version === generation) incidentError.value = error.response?.data?.message || 'บันทึกเคสสุขภาพไม่สำเร็จ';
@@ -321,7 +321,7 @@ onBeforeUnmount(() => { generation++; });
 
     <TreatmentHistory v-if="!isLoss && selectedHouseId && auth.effectiveFarmId" ref="historyList"
       :key="[auth.effectiveFarmId, selectedHouseId, mode].join(':')" :house-id="selectedHouseId" :mode="mode" :today="recordDate()" />
-    <HealthCaseList v-if="isLoss && auth.isAuthenticated && auth.effectiveFarmId" :key="auth.effectiveFarmId" ref="caseList" :severity-labels="severities"
+    <HealthCaseList v-if="isLoss && auth.isAuthenticated && auth.effectiveFarmId" :key="auth.effectiveFarmId" ref="caseList" :houses="houses" :severity-labels="severities"
       @flock-count-changed="loadFlocks()" />
 
     <dialog ref="dialog" class="review daily-review" aria-labelledby="health-review-title" @cancel="saving && $event.preventDefault()">
