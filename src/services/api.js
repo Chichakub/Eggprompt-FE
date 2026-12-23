@@ -154,3 +154,14 @@ export const healthCaseApi = {
 export const feedLogApi = {
   create: (payload) => api.post("api/feed-logs", payload),
 };
+
+export const inventoryApi = {
+  suppliers: () => api.get('api/v1/inventory/suppliers'),
+  createSupplier: payload => api.post('api/v1/inventory/suppliers', payload),
+  updateSupplier: (id, payload) => api.put(`api/v1/inventory/suppliers/${id}`, payload),
+  items: () => api.get('api/v1/inventory/items'),
+  createItem: payload => api.post('api/v1/inventory/items', payload),
+  updateItem: (id, payload) => api.put(`api/v1/inventory/items/${id}`, payload),
+  movements: () => api.get('api/v1/inventory/movements'),
+  move: payload => api.post('api/v1/inventory/movements', payload),
+};
