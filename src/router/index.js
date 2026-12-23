@@ -203,15 +203,15 @@ const routes = [
         "/inventory/supplies",
         "inv-supplies",
         "คลังยา อาหาร และวิตามิน",
-        [SA, FA, FS],
-        { farmScoped: true },
+        [SA, FA, FS, FIN],
+        { component: () => import("@/views/inventory/InventoryView.vue"), farmScoped: true },
       ),
       page(
         "/inventory/suppliers",
         "inv-suppliers",
         "จัดการซัพพลายเออร์",
         [SA, FA, FIN],
-        { farmScoped: true },
+        { component: () => import("@/views/inventory/SuppliersView.vue"), farmScoped: true },
       ),
 
       page("/finance/records", "finance-records", "รายรับ - รายจ่าย", [SA, FA, FIN], {
