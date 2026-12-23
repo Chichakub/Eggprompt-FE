@@ -117,6 +117,11 @@ export const farmApi = {
   create: (payload) => api.post("api/v1/farms", payload),
 };
 
+export const maintenanceApi = {
+  list: (farmId) => api.get("api/v1/maintenance", { params: { farmId } }),
+  create: (farmId, payload) => api.post("api/v1/maintenance", payload, { params: { farmId } }),
+};
+
 export const houseApi = {
   list: (params) => api.get("api/v1/houses", { params }),
   create: (payload) => api.post("api/v1/houses", payload),

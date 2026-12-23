@@ -196,7 +196,10 @@ const routes = [
         "ops-maintenance",
         "การบำรุงรักษา",
         [SA, FA, FS],
-        { farmScoped: true },
+        {
+          component: () => import("@/views/maintenance/MaintenanceView.vue"),
+          farmScoped: true,
+        },
       ),
 
       page(
