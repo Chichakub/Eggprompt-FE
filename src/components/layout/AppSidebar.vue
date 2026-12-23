@@ -1,4 +1,5 @@
 <script setup>
+import { useFinanceNotices } from "@/stores/financeNotices";
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
@@ -39,10 +40,10 @@ const menu = computed(() => getMenu(auth.userRole, auth.isInspecting));
 const profileIcon = computed(() => (auth.isSuperAdmin ? CircleUser : ShieldCheck));
 
 const showNotifications = computed(
-  () => auth.isFarmAdmin || auth.isFarmStaff || auth.isInspecting
+  () => auth.isFarmAdmin || auth.isFarmStaff || auth.isFinanceStaff || auth.isInspecting
 );
-const notificationCount = ref(0);
-
+const notices = useFinanceNotices();
+const notificationCount = computed(() => notices.count);
 const closedGroups = ref(
   new Set(
     menu.value
@@ -115,10 +116,10 @@ async function handleLogout() {
     >
       <span class="notice-icon">
         <Bell :size="16" />
-        <i v-if="notificationCount" class="notice-dot" />
+        <span v-if="notificationCount" class="notice-dot" aria-live="polite">{{ notificationCount }}</span>
       </span>
       <strong class="notice-title">การแจ้งเตือน</strong>
-      <span v-if="notificationCount" class="notice-badge">{{ notificationCount }} ใหม่</span>
+
       <span class="notice-more">ดูทั้งหมด ›</span>
     </router-link>
 
@@ -287,13 +288,9 @@ async function handleLogout() {
   background: rgba(255, 255, 255, 0.12);
 }
 .notice-dot {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--sb-accent);
+  position:absolute;top:-9px;right:-9px;min-width:19px;height:19px;
+  padding:0 4px;display:grid;place-items:center;border-radius:999px;
+  background:#ba3a22;color:white;font-size:11px;font-weight:600;
 }
 .notice-title {
   font-size: 13px;

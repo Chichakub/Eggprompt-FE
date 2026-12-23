@@ -16,8 +16,7 @@ const MAINTENANCE = sub('การบำรุงรักษา', '/operations/
 const SUPPLIES = sub('คลังยา อาหาร และวิตามิน', '/inventory/supplies');
 const SUPPLIERS = sub('จัดการซัพพลายเออร์', '/inventory/suppliers');
 
-const INCOME = sub('รายรับ', '/finance/income');
-const EXPENSE = sub('รายจ่าย', '/finance/expense');
+const LEDGER = sub('รายรับ - รายจ่าย', '/finance/records');
 const COST = sub('ต้นทุน', '/finance/cost');
 const FIN_REPORT = sub('รายงานทางการเงิน', '/finance/reports');
 
@@ -28,7 +27,7 @@ const operations = group('operations', 'ดำเนินงานในฟา�
   EGGS,
   MAINTENANCE,
 ]);
-const finance = group('finance', 'การเงิน', 'Wallet', [INCOME, EXPENSE, COST, FIN_REPORT]);
+const finance = group('finance', 'การเงิน', 'Wallet', [LEDGER, COST, FIN_REPORT]);
 const users = link('จัดการผู้ใช้งาน', '/users', 'UserPlus');
 const history = link('ประวัติการใช้งาน', '/audit-logs', 'History');
 
@@ -44,23 +43,25 @@ const SUPER_ADMIN_MENU = [
 
 const FARM_ADMIN_MENU = [
   dashboard,
+  history,
   group('farm', 'จัดการฟาร์ม', 'Warehouse', [FARM_INFO, HOUSES, FLOCKS]),
   operations,
   group('inventory', 'จัดการคลังสินค้า', 'Package', [SUPPLIES, SUPPLIERS]),
   finance,
   users,
-  history,
 ];
 
 const FARM_STAFF_MENU = [
   group('farm', 'จัดการฟาร์ม', 'Warehouse', [HOUSES, FLOCKS]),
   operations,
   group('inventory', 'จัดการคลังสินค้า', 'Package', [SUPPLIES]),
+  history,
 ];
 
 const FINANCE_STAFF_MENU = [
-  group('inventory', 'จัดการคลังสินค้า', 'Package', [SUPPLIES, SUPPLIERS]),
   finance,
+  group('inventory', 'จัดการคลังสินค้า', 'Package', [SUPPLIERS]),
+  history,
 ];
 
 export function getMenu(role, inspecting = false) {

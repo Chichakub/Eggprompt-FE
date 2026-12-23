@@ -12,7 +12,7 @@ import { STATUS_LABEL, fmtDate, fmtNum, apiMessage, fromHouse, toPayload, valida
 
 const router = useRouter();
 const modal = useModalStore();
-const { canManageHouse } = useRoleAccess();
+const { canManageHouse, canCreateHouse } = useRoleAccess();
 
 const houses = ref([]);
 const loading = ref(true);
@@ -160,7 +160,7 @@ function houseBadge(house) {
         <p class="mt-1 text-xs text-[#7d8378]">ดูผังกรง สภาพอากาศ และประวัติการเลี้ยงของแต่ละโรงเรือน</p>
       </div>
       <!-- C2-147: Farm Staff ไม่เห็นปุ่มเพิ่ม/แก้ไข/ลบ -->
-      <BaseButton v-if="canManageHouse" @click="goAdd">
+      <BaseButton v-if="canCreateHouse" @click="goAdd">
         <template #icon><Plus :size="14" /></template>
         เพิ่มโรงเรือน
       </BaseButton>

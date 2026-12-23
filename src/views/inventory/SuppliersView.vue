@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, onMounted, watch } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import {inventoryApi} from '@/services/api';
 import {useAuthStore} from '@/stores/authStore';
 const auth=useAuthStore();
@@ -7,11 +7,12 @@ import { Search, Plus, Phone, Pencil, X, Building2, PackageOpen } from 'lucide-v
 
 const categories = ['ทั้งหมด', 'อาหารสัตว์', 'ยาและวัคซีน', 'วิตามินและอาหารเสริม', 'น้ำยาฆ่าเชื้อ', 'ไก่รุ่น', 'บรรจุภัณฑ์', 'อุปกรณ์'];
 const suppliers=ref([]), loading=ref(false), saving=ref(false), loadError=ref('');
-let loadVersion=0;
+let loadVersion=0, searchTimer;
 async function load(){
+ clearTimeout(searchTimer);
  const version=++loadVersion;loading.value=true;loadError.value='';
  try{
-  const [partners,history]=await Promise.all([inventoryApi.suppliers(),inventoryApi.movements()]);
+  const [partners,history]=await Promise.all([inventoryApi.suppliers({ search: search.value.trim() }),inventoryApi.movements()]);
   if(version!==loadVersion)return;
   suppliers.value=partners.data.map(s=>{
    const receipts=history.data.filter(m=>m.kind==='RECEIPT'&&m.supplierId===s.id);
@@ -24,8 +25,10 @@ async function load(){
 onMounted(load);
 watch(()=>auth.effectiveFarmId,()=>{editing.value=false;suppliers.value=[];load()});
 const search = ref(''), category = ref('ทั้งหมด'), selectedId = ref(1), editing = ref(false), editingId = ref(null);
+watch(search,()=>{clearTimeout(searchTimer);++loadVersion;loading.value=true;suppliers.value=[];searchTimer=setTimeout(load,300)});
+onBeforeUnmount(()=>{clearTimeout(searchTimer);++loadVersion});
 const notice = ref('');
-const filtered = computed(() => suppliers.value.filter(s => (category.value === 'ทั้งหมด' || s.category === category.value) && `${s.name} ${s.contact || ''}`.toLocaleLowerCase('th').includes(search.value.trim().toLocaleLowerCase('th'))));
+const filtered = computed(() => suppliers.value.filter(s => category.value === 'ทั้งหมด' || s.category === category.value));
 const selected = computed(() => filtered.value.find(s => s.id === selectedId.value) || filtered.value[0]);
 
 const money = value => new Intl.NumberFormat('th-TH', {maximumFractionDigits:0}).format(value);
@@ -50,7 +53,6 @@ async function save() {
 }
 const formError=ref('');
 const contactFields = [['contact','ผู้ติดต่อ'],['phone','โทรศัพท์'],['line','LINE'],['address','ที่อยู่'],['taxId','เลขผู้เสียภาษี'],['credit','เครดิต'],['payment','วิธีชำระ'],['leadTime','ระยะเวลาจัดส่ง']];
-function points(values) { return values.map((v,i) => `${i*22+3},${35-v}`).join(' '); }
 </script>
 
 <template>
@@ -60,7 +62,7 @@ function points(values) { return values.map((v,i) => `${i*22+3},${35-v}`).join('
     <p v-if="notice" role="status" class="notice">{{ notice }}</p>
     <div class="supplier-layout">
       <aside class="supplier-directory" aria-label="รายการซัพพลายเออร์">
-        <label class="search-field"><Search :size="16"/><input v-model="search" aria-label="ค้นหาซัพพลายเออร์" placeholder="ค้นหาชื่อบริษัทหรือผู้ติดต่อ" type="search"/></label>
+        <label class="search-field"><Search :size="16"/><input v-model="search" aria-label="ค้นหาซัพพลายเออร์" placeholder="ค้นหาชื่อ ผู้ติดต่อ โทรศัพท์ หรือเลขภาษี" type="search" maxlength="100"/></label>
         <div class="category-filters" aria-label="ประเภทซัพพลายเออร์"><button v-for="item in categories" :key="item" :aria-pressed="category === item" :class="{active:category === item}" @click="category = item">{{ item }}</button></div>
         <div class="supplier-list"><button v-for="supplier in filtered" :key="supplier.id" class="supplier-item" :class="{selected:selected?.id === supplier.id}" :aria-pressed="selected?.id === supplier.id" @click="selectedId = supplier.id"><strong>{{ supplier.name }}</strong><span class="category-tag">{{ supplier.category }}</span><span class="balance">{{ supplier.active ? 'ใช้งานอยู่' : 'ปิดใช้งาน' }}</span></button><div v-if="!filtered.length && !loading && !loadError" class="empty"><Search :size="25"/><p>ไม่พบซัพพลายเออร์</p><button class="text-button" @click="search='';category='ทั้งหมด'">ล้างตัวกรอง</button></div></div>
       </aside>

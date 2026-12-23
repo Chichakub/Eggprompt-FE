@@ -132,11 +132,23 @@ export const flockApi = {
   create: (payload) => api.post("api/v1/flocks", payload),
 };
 
+export const historyApi = {
+  list: (type, params, signal) => api.get('api/v1/history/' + type, { params, signal }),
+};
+
 export const eggProductionApi = {
+  day: (id, date, signal) => api.get('api/v1/egg-production/flocks/' + id + '/summary', { signal, params: { from: date, to: date } }),
   list: (params) => api.get('api/v1/egg-production', { params }),
   create: (payload) => api.post('api/v1/egg-production', payload),
   update: (id, payload) => api.put(`api/v1/egg-production/${id}`, payload),
   remove: (id) => api.delete(`api/v1/egg-production/${id}`),
+};
+
+export const treatmentLogApi = {
+  history: (params) => api.get('api/treatment-logs', { params }),
+  flocks: (params) => api.get('api/treatment-logs/flocks', { params }),
+  products: (params) => api.get('api/products', { params }),
+  create: (payload) => api.post('api/treatment-logs', payload),
 };
 
 export const healthLogApi = {
@@ -156,7 +168,7 @@ export const feedLogApi = {
 };
 
 export const inventoryApi = {
-  suppliers: () => api.get('api/v1/inventory/suppliers'),
+  suppliers: (params, signal) => api.get('api/v1/inventory/suppliers', { params, signal }),
   createSupplier: payload => api.post('api/v1/inventory/suppliers', payload),
   updateSupplier: (id, payload) => api.put(`api/v1/inventory/suppliers/${id}`, payload),
   items: () => api.get('api/v1/inventory/items'),
@@ -164,4 +176,20 @@ export const inventoryApi = {
   updateItem: (id, payload) => api.put(`api/v1/inventory/items/${id}`, payload),
   movements: () => api.get('api/v1/inventory/movements'),
   move: payload => api.post('api/v1/inventory/movements', payload),
+};
+
+export const financeApi = {
+  watchNotifications: (since, signal) => api.get("api/finance/notifications/watch", {
+    params: { since }, signal, timeout: 55000,
+  }),
+  notifications: () => api.get("api/finance/notifications"),
+  list: month => api.get("api/finance", { params: { month } }),
+  categories: () => api.get("api/finance/categories"),
+  addCategory: body => api.post("api/finance/categories", body),
+  create: body => api.post("api/finance", body),
+  cancel: (id, body) => api.post("api/finance/" + id + "/cancellation", body),
+};
+
+export const auditApi = {
+  list: params => api.get("api/v1/audit-logs", { params }),
 };

@@ -10,7 +10,9 @@ export function useRoleAccess() {
 
   const canManageHouse = computed(() => auth.isSuperAdmin || auth.isFarmAdmin);
 
+  const canCreateHouse = computed(() => canManageHouse.value || auth.isFarmStaff);
+
   const hasRole = (...roles) => roles.includes(auth.userRole);
 
-  return { canViewSummary, canManageUser, canManageHouse, hasRole };
+  return { canViewSummary, canManageUser, canManageHouse, canCreateHouse, hasRole };
 }

@@ -110,7 +110,7 @@ const routes = [
       page("/superadmin", "superadmin", "หน้าแรก Super Admin", [SA], { component: () => import("@/views/farms/AllFarmsView.vue"), leavesInspection: true }),
       { path: "/farmadmin", redirect: "/dashboard" },
       page("/farmstaff", "farmstaff", "หน้าแรก Farm Staff", [FS]),
-      page("/financestaff", "financestaff", "หน้าแรก Finance Staff", [FIN]),
+      { path: "/financestaff", name: "financestaff", redirect: "/finance/records" },
 
       page("/farms", "all-farms", "ฟาร์มทั้งหมด", [SA], {
         component: () => import("@/views/farms/AllFarmsView.vue"),
@@ -140,12 +140,13 @@ const routes = [
       }),
 
       page("/users", "users", "จัดการผู้ใช้งาน", [SA, FA], { component: () => import("@/views/users/UserManagementView.vue"), inspectionAware: true }),
-      page("/audit-logs", "audit-logs", "ประวัติการใช้งาน", [SA, FA], { inspectionAware: true }),
+      page("/audit-logs", "audit-logs", "ประวัติการใช้งาน", [SA, FA, FS, FIN], { inspectionAware: true, component: () => import("@/views/AuditLogView.vue") }),
 
       page("/dashboard", "dashboard", "แดชบอร์ด", [SA, FA], {
         farmScoped: true,
       }),
-      page("/notifications", "notifications", "การแจ้งเตือน", [SA, FA, FS], {
+      page("/notifications", "notifications", "การแจ้งเตือน", [SA, FA, FS, FIN], {
+        component: () => import("@/views/NotificationsView.vue"),
         farmScoped: true,
       }), 
 
@@ -157,7 +158,7 @@ const routes = [
         component: () => import("@/views/farms/HouseEntry.vue"),
         farmScoped: true,
       }),
-      page("/farm/houses/new", "farm-houses-new", "เพิ่มโรงเรือน", [SA, FA], {
+      page("/farm/houses/new", "farm-houses-new", "เพิ่มโรงเรือน", [SA, FA, FS], {
         component: () => import("@/views/houses/AddHouseView.vue"),
         farmScoped: true,
       }), 
@@ -213,12 +214,18 @@ const routes = [
         { component: () => import("@/views/inventory/SuppliersView.vue"), farmScoped: true },
       ),
 
-      page("/finance/income", "fin-income", "รายรับ", [SA, FA, FIN], {
+      page("/finance/records", "finance-records", "รายรับ - รายจ่าย", [SA, FA, FIN], {
         farmScoped: true,
-      }), 
-      page("/finance/expense", "fin-expense", "รายจ่าย", [SA, FA, FIN], {
-        farmScoped: true,
+        component: () => import("@/views/FinanceView.vue"),
       }),
+      ...["income", "expense"].map(kind => ({
+        path: "/finance/" + kind,
+        name: "fin-" + kind,
+        redirect: to => ({
+          name: "finance-records",
+          query: { ...to.query, tab: kind.toUpperCase() },
+        }),
+      })),
       page("/finance/cost", "fin-cost", "ต้นทุน", [SA, FA, FIN], {
         farmScoped: true,
       }), 
